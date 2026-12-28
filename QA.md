@@ -4,6 +4,8 @@ Use an isolated emulator. HOST points to Vivy 592.1 at `732131a54e4927de840382d7
 
 ```sh
 python3 tools/package.py --check
+# With kotlinc on PATH, exercise the device index in two JVM processes.
+bash tests/resource_memory.sh "$J"
 python3 -B -m unittest discover -s tests -v
 python3 -B tests/android_resources.py
 python3 -B tools/localize.py discover "$HOST"

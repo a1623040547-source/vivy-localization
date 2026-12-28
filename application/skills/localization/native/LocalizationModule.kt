@@ -17,7 +17,7 @@ import java.util.TimeZone
 internal class LocalizationModule : SkillModule, SkillPages {
     override val id = "localization"
     override val routes = setOf("start")
-    override val actions = setOf("discover", "review", "profile", "measure")
+    override val actions = setOf("discover", "review", "profile", "measure", "lookup", "remember")
     @Composable override fun Page(host: Main, route: String, zh: Boolean, open: (String)->Unit) {
         LocalizationPage(host)
     }
@@ -28,9 +28,18 @@ internal class LocalizationModule : SkillModule, SkillPages {
         val op = request.optString("action")
         val snapshot = if (op == "discover") runCatching { guide.host.skills.workspace.pin() }
             .getOrNull() ?: return guide.fail("unavailable") else null
+        val project = if(op=="lookup" || op=="remember")guide.workspacePath else null
+        val xml = if (project!=null) runCatching {
+            val source = guide.host.skills.workspace.workingSource()
+            source.keys().asSequence().filter { it.endsWith(".xml") && "res/values" in it }
+                .associateWith { source.getString(it).toByteArray() }
+        }.getOrNull() ?: return guide.fail("unavailable") else null
         kotlin.concurrent.thread(name = "Localization") {
             val data = runCatching {
                 when (op) {
+                    "lookup", "remember" -> ResourceMemory(
+                        java.io.File(guide.host.noBackupFilesDir, "localization"), requireNotNull(project), requireNotNull(xml)
+                    ).applyRequest(request, op == "remember") { guide.current() && guide.workspacePath == project }
                     "discover" -> discover(requireNotNull(snapshot), request)
                     "review" -> review(request)
                     "profile" -> profile(locale(request))
@@ -40,8 +49,9 @@ internal class LocalizationModule : SkillModule, SkillPages {
             }.getOrNull()
             guide.host.runOnUiThread {
                 if (guide.current()) {
-                    if (snapshot?.current() == false) guide.fail("stale")
+                    if (snapshot?.current() == false || (xml != null && guide.workspacePath != project)) guide.fail("stale")
                     else if (data == null) guide.fail("invalid")
+                    else if (data.optBoolean("stale")) guide.fail("stale")
                     else guide.finish(JSONObject().put("ok", true).put("data", data))
                 }
             }

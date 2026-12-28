@@ -58,6 +58,21 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(result['extra'], ['/remove'])
         self.assertEqual(result['removed'], ['/remove'])
 
+    def test_reuse_after_update(self):
+        src = self.file('before.json', {'title': 'Heading', 'save': 'Save'})
+        overlay = self.file('fr.json', {'title': 'Mon titre', 'save': 'Enregistrer'})
+        new = self.file('updated.json', {'title': 'Heading', 'save': 'Save changes'})
+        def plan(path):
+            return self.cli('plan', path, '--target', overlay, '--baseline', src, '--locale', 'fr')
+        self.assertEqual(plan(src)['tasks'], [])
+        delta = plan(new)
+        self.assertEqual([row['key'] for row in delta['tasks']], ['/save'])
+        pins = {k: delta[k] for k in ('locale', 'sourceDigest', 'targetDigest')}
+        reviewed = self.file('approved.json', dict(pins, entries={'/save': 'Enregistrer les modifications'}))
+        out = self.root / 'result.json'
+        self.cli('generate', new, overlay, reviewed, '--baseline', src, '--locale', 'fr', '--out', out)
+        self.assertEqual(json.loads(out.read_text())['title'], 'Mon titre')
+
     def test_regressions(self):
         old = self.file('old.json', {'count':'Count %1$d'})
         src = self.file('src.json', {'count':'Amount %1$d {name}', 'added':'Brand'})

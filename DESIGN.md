@@ -10,6 +10,11 @@ Check `core_info(member="localization", refresh=true)` in the active project. Us
 | `profile` | `locale` | Android ICU plural categories, direction, sample numbers and a fixed UTC date. |
 | `review` | `source`, `candidate`, optional `term` | Empty text, format arguments, required terms, bidi controls and review flags. |
 | `measure` | `text`, `locale`, `width`, `size`, `scale`, `lines` | Estimated lines, height and overflow at the specified dp width and sp size. |
+| `lookup` | `module` (parent of res), `locale`, optional `offset` | Compare Android language resources against reviewed fingerprints. Page through `next`. |
+
+For example, use `module="android/app"` and `locale="pt-BR"`. The target overlay is the durable translation. Unchanged entries need no translation call. Translate only `missing` and `changed`. Reconcile `review` entries with existing edits. Never overwrite them automatically. Run lookup again after applying edits, then call the local write `remember` with that revision, module, locale and comma-separated verified keys such as `string/title,plurals/days/other,string-array/modes/0`. Send user revisions separately with `edited=true`. A stale receipt requires another lookup.
+
+The private index stores hashes by workspace, module and locale across updates. A fresh install without the index reports existing overlays for review. It covers default values and one exact language overlay, not configuration variants, runtime strings or arbitrary dynamic data. Check locale-specific extra plural forms separately with profile and the runtime. Keep variables out of the index. Agent calls and actual resource edits remain separate from this comparison.
 
 Discovery is heuristic and limited to the supplied snapshot. Inspect callers before translating inline matches. Keep product labels distinct from brand names, model instructions and protocol values.
 
