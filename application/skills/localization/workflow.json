@@ -1,0 +1,9 @@
+{
+  "description":"Project localization, change review and layout checks",
+  "entries":[
+    {"title":"Scope","text":"Confirm approved source revision, audience, source locale, requested targets and terminology. Discover the current project. Read resource references and actual consumers. Separate UI copy from protocol keys, instructions, examples and proper names. Do not export private strings. Keep source defaults complete. If the app has no resource lookup, propose a small source change and verify fallback before translating."},
+    {"title":"Generate a change set","text":"Compare baseline and current source by stable key and context. Group new, changed, unchanged and retired keys. Preserve reviewed values. Flag stale translations and deletions. Generate only requested candidate files in the native format. Preserve escaping, positional formats, spans, placeholders and non-translatable flags. Use profile for plural categories and formatting. Keep dates, numbers, units and currencies in runtime formatters with an explicit timezone and currency when needed."},
+    {"title":"Verify","text":"Run review for each changed string and check project terminology. Validate nested ICU with its actual parser. Compile Android resources and run lint or the project equivalent. Try the default locale, missing keys, target locale, expanded text, RTL with mixed identifiers and enlarged fonts on a narrow layout. Use measure for risk triage. Check actual rendering for truncation, touch targets, direction, order, shaping and accessibility. Record untested conditions."},
+    {"title":"Ship","text":"Keep reviewed edits in one project Git history. Verify on the same revision. For Vivy and external Skills inspect the live manifest, resource loader and project bindings. A data package can only supply content its consumer loads. Native changes require a build. Never assume a pack changes unrelated host text. Pin sources, review diffs and roll back by revision."}
+  ]
+}
