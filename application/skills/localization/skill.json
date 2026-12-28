@@ -1,5 +1,5 @@
 {
-  "schema":2, "hostApi":1, "id":"localization", "name":"Localization", "version":"0.1.0",
+  "schema":2, "hostApi":1, "id":"localization", "name":"Localization", "version":"1.0.0",
   "runtime":"compiled", "nativeEntry":"LocalizationModule", "icon":"icon.svg",
   "ui":{"home":"start","pages":["start"]},
   "description":"Find localizable resources and review changes in the current project.",

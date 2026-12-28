@@ -13,7 +13,7 @@ Check `core_info(member="localization", refresh=true)` in the active project. Us
 
 Discovery is heuristic and limited to the supplied snapshot. Inspect callers before translating inline matches. Keep product labels distinct from brand names, model instructions and protocol values.
 
-The native module uses schema 2, hostApi 1 and the host's existing pages, workspace and guide APIs. Preserve other entries in `.skill/skills.json` when binding `"localization":"0.1.0"`. Set the reference to `false` to disable it. To remove the module, review references, remove its source and rebuild. Use the project's existing Git history. Separate changes to loaders and fonts from translation updates.
+The native module uses schema 2, hostApi 1 and the host's existing pages, workspace and guide APIs. Preserve other entries in `.skill/skills.json` when binding `"localization":"1.0.0"`. Set the reference to `false` to disable it. To remove the module, review references, remove its source and rebuild. Use the project's existing Git history. Separate changes to loaders and fonts from translation updates.
 
 ## Desktop workflow
 

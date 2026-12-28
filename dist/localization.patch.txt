@@ -255,12 +255,12 @@ index 000000000000..62e56cfb5167
 +}
 diff --git a/application/skills/localization/skill.json b/application/skills/localization/skill.json
 new file mode 100644
-index 000000000000..ed366b1f2178
+index 000000000000..598f71384b43
 --- /dev/null
 +++ b/application/skills/localization/skill.json
 @@ -0,0 +1,16 @@
 +{
-+  "schema":2, "hostApi":1, "id":"localization", "name":"Localization", "version":"0.1.0",
++  "schema":2, "hostApi":1, "id":"localization", "name":"Localization", "version":"1.0.0",
 +  "runtime":"compiled", "nativeEntry":"LocalizationModule", "icon":"icon.svg",
 +  "ui":{"home":"start","pages":["start"]},
 +  "description":"Find localizable resources and review changes in the current project.",
