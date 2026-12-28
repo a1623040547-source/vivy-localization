@@ -16,7 +16,11 @@ The Skill reads project data. The Agent proposes translations and uses the proje
 
 ## Setup
 
-Import the [compiled Skill source](dist/localization.patch.txt) through Skill Creator in a compatible Vivy source project. Review the source and project references before building the update. Native modules run with Vivy’s permissions. Verify the installed version in a new chat.
+In a [Vivy](https://github.com/a1623040547-source/Vivy) source project, send this request in chat. Review the changes before installing the updated host. Native Skills run with Vivy’s permissions.
+
+> Add the Localization Skill from https://github.com/a1623040547-source/vivy-localization
+
+The Skills search field looks for pages already on the device. For a repository review, see the [manifest](application/skills/localization/skill.json) and [source](application/skills/localization/).
 
 For a desktop inventory, use Python 3.9 or later. No additional packages are required.
 
@@ -25,3 +29,7 @@ python3 tools/localize.py discover "$ROOT"
 ```
 
 [Agent tools and resource workflow](DESIGN.md) · [Compatibility and tests](QA.md) · [License](LICENSE) · [Third-party notices](NOTICE.md)
+
+## License
+
+Original work is available under [MITNC-1.0](LICENSE). It excludes certain parties and is not OSI-approved. Third-party terms still apply.
