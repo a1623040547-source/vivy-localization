@@ -88,6 +88,44 @@ fun main(args: Array<String>) {
     check(runCatching {run("string/title")}.isFailure)
     check(runCatching {run("string/title,unknown")}.isFailure)
     check(run().getInt("review")==1)
+    // A mixed batch with one format error must not approve any key, even on manual review.
+    val numbered = "%1\$d"
+    files[source]=xml("<b>$numbered</b>", "Mode {name}")
+    files[overlay]=xml("%1\$s", "Modo {name}")
+    val batch="string-array/modes/0,string/title"
+    check(runCatching {run(batch,edited=true)}.isFailure)
+    check(run().getInt("review")==2)
+    files[overlay]=xml(numbered,"Modo")
+    check(runCatching {run(batch,edited=true)}.isFailure)
+    files[overlay]=xml(numbered,"Modo {name}")
+    check(run(batch,edited=true).getInt("saved")==2)
+    checkRows(0)
+    files[overlay]=files.getValue(overlay).decodeToString().replace("%d days","days").toByteArray()
+    check(runCatching {run("plurals/days/other")}.isFailure)
+    check(run().getInt("review")==1)
+    // Reconstruct an old approval with matching XML hashes but incompatible arguments.
+    val legacy=File(root,"legacy")
+    fun legacyTitle(format:String,save:Boolean,original:String=numbered):JSONObject {
+        val memory=ResourceMemory(legacy,"legacy",mapOf(
+            source to xml(original,"Mode"),overlay to xml(format,"Modo")))
+        val q=JSONObject().put("module","android/app").put("locale","pt-BR")
+        val report=memory.applyRequest(q,false){true}
+        if(!save)return report
+        return memory.applyRequest(q.put("revision",report.getString("revision"))
+            .put("keys","string/title"),true){true}
+    }
+    legacyTitle(numbered,true)
+    val cache=legacy.listFiles()!!.single()
+    val old=JSONObject(cache.readText())
+    val entry=old.getJSONObject(old.keys().next())
+    // Get the incompatible target hash from a separately valid string.
+    val wrong="%1\$s"
+    legacyTitle(wrong,true,wrong)
+    entry.put("target",JSONObject(cache.readText()).getJSONObject(old.keys().next()).getString("target"))
+    cache.writeText(old.toString())
+    val report=legacyTitle(wrong,false)
+    check(report.getInt("review")==3 && report.getInt("reused")==0)
+    check(runCatching {legacyTitle(wrong,true)}.isFailure)
     files[source]="""<!DOCTYPE a><resources/>""".toByteArray()
     check(runCatching {run()}.isFailure)
     for (f in root.walk().filter { it.isFile }) {

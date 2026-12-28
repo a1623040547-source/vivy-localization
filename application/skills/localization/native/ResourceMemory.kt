@@ -21,22 +21,23 @@ internal class ResourceMemory(private val root: File, private val project: Strin
         fun forProject(storage:File, project:String, files:Map<String,ByteArray>) =
             ResourceMemory(File(storage,"localization"),project,files)
 
+        private val token = Regex("""%%|%n|%(?:([1-9][0-9]*)[$])?[-#+ 0,(<]*[0-9]*(?:\.[0-9]+)?([tT]?[a-zA-Z])|\{[a-zA-Z0-9_.-]+\}""")
+        private fun placeholders(value: String, formatted: Boolean = true): List<String> {
+            var index = 0
+            return token.findAll(value).filter { formatted || it.value.startsWith("{") }.map {
+                if (it.groupValues[2].isEmpty()) it.value
+                else it.groupValues[1].ifEmpty { (++index).toString() } + ":" + it.groupValues[2]
+            }.sorted().toList()
+        }
+
         fun review(q: JSONObject): JSONObject {
             val source = q.getString("source")
             val candidate = q.getString("candidate")
             val term = q.optString("term")
             require(source.length in 1..4096 && candidate.length <= 4096 && term.length <= 256)
-            val token = Regex("""%%|%n|%(?:([1-9][0-9]*)[$])?[-#+ 0,(<]*[0-9]*(?:\.[0-9]+)?([tT]?[a-zA-Z])|\{[a-zA-Z0-9_.-]+\}""")
-            fun signature(value: String): List<String> {
-                var index = 0
-                return token.findAll(value).map {
-                    if (it.groupValues[2].isEmpty()) it.value
-                    else it.groupValues[1].ifEmpty { (++index).toString() } + ":" + it.groupValues[2]
-                }.sorted().toList()
-            }
             val issues = JSONArray()
             if (candidate.isBlank()) issues.put("empty")
-            if (signature(source) != signature(candidate)) issues.put("placeholders")
+            if (placeholders(source) != placeholders(candidate)) issues.put("placeholders")
             if (term.isNotEmpty() && term !in candidate) issues.put("term")
             if (Regex("""[\u202A-\u202E\u2066-\u2069]""").containsMatchIn(candidate)) issues.put("check_bidi")
             if (listOf(source,candidate).any { '{' in token.replace(it,"") || '}' in token.replace(it,"") ||
@@ -108,7 +109,7 @@ internal class ResourceMemory(private val root: File, private val project: Strin
         else -> ""
     }
 
-    private fun inventory(folder:String):Map<String,String> {
+    private fun inventory(folder:String, arguments:MutableMap<String,List<String>>):Map<String,String> {
         val entries=sortedMapOf<String,String>()
         val parser=DocumentBuilderFactory.newInstance().newDocumentBuilder()
         parser.setEntityResolver { _,_ -> error("External entity") }
@@ -128,6 +129,7 @@ internal class ResourceMemory(private val root: File, private val project: Strin
                 fun add(key:String,item:Element) {
                     val value=digest(node.getAttribute("formatted")+"|"+signature(item))
                     require(entries.put(key,value)==null)
+                    arguments[key]=placeholders(item.textContent,node.getAttribute("formatted")!="false")
                 }
                 if(node.tagName=="string")add(prefix,node)
                 else children(node).filterIsInstance<Element>().forEachIndexed { index,item ->
@@ -151,14 +153,16 @@ internal class ResourceMemory(private val root: File, private val project: Strin
         val standard=if(locale.script.isNotEmpty() || locale.language.length!=2 || locale.country.length==3)
             "b+"+tag.replace('-','+') else locale.language+if(locale.country.isEmpty())"" else "-r"+locale.country
         val prefix=if(module==".")"res/" else "$module/res/"
-        val source=inventory(prefix+"values")
+        val sourceArgs=mutableMapOf<String,List<String>>()
+        val targetArgs=mutableMapOf<String,List<String>>()
+        val source=inventory(prefix+"values",sourceArgs)
         require(source.isNotEmpty())
         val bcp="b+"+tag.replace('-','+')
         val folders=files.keys.map { it.substringBeforeLast('/') }.toSet()
         val matches=listOf(standard,bcp).distinct().filter { prefix+"values-$it" in folders }
         require(matches.size<=1) // Never silently merge competing locale directories.
         val suffix=matches.firstOrNull() ?: standard
-        val target=inventory(prefix+"values-$suffix")
+        val target=inventory(prefix+"values-$suffix",targetArgs)
         val revision=digest(listOf(project,module,tag,source,target).joinToString("\u0000"))
         val store=File(root,digest(project + "/" + (if(module==".")"" else "$module/") + tag)+".json")
         return synchronized(lock) {
@@ -172,6 +176,7 @@ internal class ResourceMemory(private val root: File, private val project: Strin
                 for(key in keys) {
                     val src=source.getValue(key)
                     val dst=target.getValue(key)
+                    require(sourceArgs.getValue(key)==targetArgs.getValue(key)) { "placeholders" }
                     val id=digest(key)
                     val old=index.optJSONObject(id)
                     require(edited || old?.optBoolean("edited")!=true)
@@ -191,7 +196,9 @@ internal class ResourceMemory(private val root: File, private val project: Strin
                         dst==null && prior?.optBoolean("edited")==true -> "review"
                         dst==null -> "missing"
                         prior==null || prior.getString("target")!=dst -> "review"
-                        prior.getString("source")==src -> continue
+                        // Older approvals recorded hashes without validating placeholders.
+                        prior.getString("source")==src && sourceArgs[key]==targetArgs[key] -> continue
+                        prior.getString("source")==src -> "review"
                         prior.optBoolean("edited") -> "review"
                         else -> "changed"
                     }
