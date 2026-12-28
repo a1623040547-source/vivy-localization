@@ -16,6 +16,12 @@ For example, use `module="android/app"` and `locale="pt-BR"`. The target overlay
 
 The private index stores hashes by workspace, module and locale across updates. A fresh install without the index reports existing overlays for review. It covers default values and one exact language overlay, not configuration variants, runtime strings or arbitrary dynamic data. Check locale-specific extra plural forms separately with profile and the runtime. Keep variables out of the index. Agent calls and actual resource edits remain separate from this comparison.
 
+## Dynamic UI templates
+
+Use `lookup_template` with a module-qualified `key`, target `locale` and original `source` before inserting runtime values. A `reused` response contains the reviewed candidate. Translate only `missing` or `changed` templates. For `review`, compare the prior user correction with the new source. Save a reviewed candidate with `remember_template`, the same inputs and the returned `revision`. A stale write requires another lookup. Use `edited=true` for explicit user corrections.
+
+One app-private record per project, key and locale stores a source hash and the reviewed template, outside Git and backups. Pass only approved UI copy, never user messages, credentials, model instructions or interpolated data. The caller must consume the result. These tools do not intercept UI text or invoke a translation service.
+
 Discovery is heuristic and limited to the supplied snapshot. Inspect callers before translating inline matches. Keep product labels distinct from brand names, model instructions and protocol values.
 
 The native module uses schema 2, hostApi 1 and the host's existing pages, workspace and guide APIs. Preserve other entries in `.skill/skills.json` when binding `"localization":"1.0.0"`. Set the reference to `false` to disable it. To remove the module, review references, remove its source and rebuild. Use the project's existing Git history. Separate changes to loaders and fonts from translation updates.

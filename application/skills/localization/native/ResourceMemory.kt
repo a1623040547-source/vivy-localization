@@ -12,13 +12,89 @@ import org.w3c.dom.Element
 import org.w3c.dom.Node
 import org.xml.sax.InputSource
 
-/** The Android overlay owns translations. This private index stores fingerprints only. */
+/** Android overlays own XML translations. Approved UI templates have a separate local store. */
 internal class ResourceMemory(private val root: File, private val project: String,
     private val files: Map<String,ByteArray>) {
-    companion object { private val lock = Any() }
+    companion object {
+        private val lock = Any()
+
+        fun forProject(storage:File, project:String, files:Map<String,ByteArray>) =
+            ResourceMemory(File(storage,"localization"),project,files)
+
+        fun review(q: JSONObject): JSONObject {
+            val source = q.getString("source")
+            val candidate = q.getString("candidate")
+            val term = q.optString("term")
+            require(source.length in 1..4096 && candidate.length <= 4096 && term.length <= 256)
+            val token = Regex("""%%|%n|%(?:([1-9][0-9]*)[$])?[-#+ 0,(<]*[0-9]*(?:\.[0-9]+)?([tT]?[a-zA-Z])|\{[a-zA-Z0-9_.-]+\}""")
+            fun signature(value: String): List<String> {
+                var index = 0
+                return token.findAll(value).map {
+                    if (it.groupValues[2].isEmpty()) it.value
+                    else it.groupValues[1].ifEmpty { (++index).toString() } + ":" + it.groupValues[2]
+                }.sorted().toList()
+            }
+            val issues = JSONArray()
+            if (candidate.isBlank()) issues.put("empty")
+            if (signature(source) != signature(candidate)) issues.put("placeholders")
+            if (term.isNotEmpty() && term !in candidate) issues.put("term")
+            if (Regex("""[\u202A-\u202E\u2066-\u2069]""").containsMatchIn(candidate)) issues.put("check_bidi")
+            if (listOf(source,candidate).any { '{' in token.replace(it,"") || '}' in token.replace(it,"") ||
+                '<' in it || "%<" in it }) issues.put("manual_format_review")
+            return JSONObject().put("issues",issues)
+        }
+    }
 
     private fun digest(text:String):String = Base64.getUrlEncoder().withoutPadding()
         .encodeToString(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()))
+
+    private fun persist(store:File,index:JSONObject,current:()->Boolean) {
+        check(root.mkdirs() || root.isDirectory)
+        val tmp=File.createTempFile("localization-", ".tmp",root)
+        try {
+            tmp.outputStream().use { it.write(index.toString().toByteArray()); it.fd.sync() }
+            check(current() && tmp.renameTo(store))
+        } finally { tmp.delete() }
+    }
+
+    // Only pass authorized UI templates, before interpolating any user data.
+    // The revision covers the proposed source and the prior record, so a
+    // delayed writer cannot replace a more recent correction.
+    fun template(q:JSONObject, save:Boolean, current:()->Boolean):JSONObject {
+        val key=q.getString("key")
+        require(project.isNotBlank() && key.matches(Regex("[A-Za-z0-9_.:-]{1,160}")))
+        val locale=Locale.Builder().setLanguageTag(q.getString("locale")).build()
+        require(locale.language.isNotEmpty() && !locale.hasExtensions() && locale.variant.isEmpty())
+        val source=q.getString("source")
+        require(source.isNotBlank() && source.length<=4096)
+        val id=digest(JSONArray().put(project).put(locale.toLanguageTag()).put(key).toString())
+        val store=File(root,"template-$id.json")
+        val src=digest(source)
+        return synchronized(lock) {
+            val raw=if(store.exists())store.readText() else ""
+            val old=if(raw.isNotEmpty())JSONObject(raw) else null
+            val revision=digest(id+src+digest(raw))
+            val result=JSONObject().put("revision",revision)
+            val edited=old?.optBoolean("edited")==true
+            if(save) {
+                if(q.getString("revision")!=revision)return@synchronized result.put("stale",true)
+                require(!edited || q.optBoolean("edited"))
+                require(review(q).getJSONArray("issues").length()==0)
+                val record=JSONObject().put("source",src).put("candidate",q.getString("candidate"))
+                    .put("edited",q.optBoolean("edited"))
+                persist(store,record,current)
+                JSONObject().put("saved",true)
+            } else {
+                when {
+                    old==null -> result.put("state","missing")
+                    old.getString("source")==src -> result.put("state","reused")
+                        .put("candidate",old.getString("candidate")).put("edited",edited)
+                    edited -> result.put("state","review").put("previous",old.getString("candidate"))
+                    else -> result.put("state","changed")
+                }
+            }
+        }
+    }
 
     private fun children(node:Node) = (0 until node.childNodes.length).map { node.childNodes.item(it) }
 
@@ -101,12 +177,7 @@ internal class ResourceMemory(private val root: File, private val project: Strin
                     require(edited || old?.optBoolean("edited")!=true)
                     index.put(id,JSONObject().put("source",src).put("target",dst).put("edited",edited))
                 }
-                check(root.mkdirs() || root.isDirectory)
-                val tmp=File.createTempFile("localization-", ".tmp",root)
-                try {
-                    tmp.outputStream().use { it.write(index.toString().toByteArray()); it.fd.sync() }
-                    check(current() && tmp.renameTo(store))
-                } finally { tmp.delete() }
+                persist(store,index,current)
                 result.put("saved",keys.size)
             } else {
                 val rows=JSONArray()

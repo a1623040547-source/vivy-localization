@@ -17,7 +17,7 @@ import java.util.TimeZone
 internal class LocalizationModule : SkillModule, SkillPages {
     override val id = "localization"
     override val routes = setOf("start")
-    override val actions = setOf("discover", "review", "profile", "measure", "lookup", "remember")
+    override val actions = setOf("discover", "review", "profile", "measure", "lookup", "remember", "lookup_template", "remember_template")
     @Composable override fun Page(host: Main, route: String, zh: Boolean, open: (String)->Unit) {
         LocalizationPage(host)
     }
@@ -28,8 +28,9 @@ internal class LocalizationModule : SkillModule, SkillPages {
         val op = request.optString("action")
         val snapshot = if (op == "discover") runCatching { guide.host.skills.workspace.pin() }
             .getOrNull() ?: return guide.fail("unavailable") else null
-        val project = if(op=="lookup" || op=="remember")guide.workspacePath else null
-        val xml = if (project!=null) runCatching {
+        val template = op=="lookup_template" || op=="remember_template"
+        val project = if(template || op=="lookup" || op=="remember")guide.workspacePath else null
+        val xml = if (!template && project!=null) runCatching {
             val source = guide.host.skills.workspace.workingSource()
             source.keys().asSequence().filter { it.endsWith(".xml") && "res/values" in it }
                 .associateWith { source.getString(it).toByteArray() }
@@ -37,11 +38,14 @@ internal class LocalizationModule : SkillModule, SkillPages {
         kotlin.concurrent.thread(name = "Localization") {
             val data = runCatching {
                 when (op) {
-                    "lookup", "remember" -> ResourceMemory(
-                        java.io.File(guide.host.noBackupFilesDir, "localization"), requireNotNull(project), requireNotNull(xml)
+                    "lookup_template", "remember_template" -> ResourceMemory.forProject(
+                        guide.host.noBackupFilesDir, requireNotNull(project), emptyMap()
+                    ).template(request, op=="remember_template") { guide.current() && guide.workspacePath == project }
+                    "lookup", "remember" -> ResourceMemory.forProject(
+                        guide.host.noBackupFilesDir, requireNotNull(project), requireNotNull(xml)
                     ).applyRequest(request, op == "remember") { guide.current() && guide.workspacePath == project }
                     "discover" -> discover(requireNotNull(snapshot), request)
-                    "review" -> review(request)
+                    "review" -> ResourceMemory.review(request)
                     "profile" -> profile(locale(request))
                     "measure" -> measure(request, density)
                     else -> error("operation")
@@ -49,7 +53,7 @@ internal class LocalizationModule : SkillModule, SkillPages {
             }.getOrNull()
             guide.host.runOnUiThread {
                 if (guide.current()) {
-                    if (snapshot?.current() == false || (xml != null && guide.workspacePath != project)) guide.fail("stale")
+                    if (snapshot?.current() == false || (project != null && guide.workspacePath != project)) guide.fail("stale")
                     else if (data == null) guide.fail("invalid")
                     else if (data.optBoolean("stale")) guide.fail("stale")
                     else guide.finish(JSONObject().put("ok", true).put("data", data))
@@ -101,29 +105,6 @@ internal class LocalizationModule : SkillModule, SkillPages {
             .put("quantities",JSONArray(PluralRules.forLocale(locale).keywords.sorted()))
             .put("number",NumberFormat.getInstance(locale).format(12345.67))
             .put("dateUTC",date.format(Date(0L)))
-    }
-
-    private fun review(q: JSONObject): JSONObject {
-        val source = q.getString("source")
-        val candidate = q.getString("candidate")
-        val term = q.optString("term")
-        require(source.length in 1..4096 && candidate.length <= 4096 && term.length <= 256)
-        val token = Regex("""%%|%n|%(?:([1-9][0-9]*)[$])?[-#+ 0,(<]*[0-9]*(?:\.[0-9]+)?([tT]?[a-zA-Z])|\{[a-zA-Z0-9_.-]+\}""")
-        fun signature(value: String): List<String> {
-            var index = 0
-            return token.findAll(value).map {
-                if (it.groupValues[2].isEmpty()) it.value
-                else it.groupValues[1].ifEmpty { (++index).toString() } + ":" + it.groupValues[2]
-            }.sorted().toList()
-        }
-        val issues = JSONArray()
-        if (candidate.isBlank()) issues.put("empty")
-        if (signature(source) != signature(candidate)) issues.put("placeholders")
-        if (term.isNotEmpty() && term !in candidate) issues.put("term")
-        if (Regex("""[\u202A-\u202E\u2066-\u2069]""").containsMatchIn(candidate)) issues.put("check_bidi")
-        if (listOf(source,candidate).any { '{' in token.replace(it,"") || '}' in token.replace(it,"") ||
-            '<' in it || "%<" in it }) issues.put("manual_format_review")
-        return JSONObject().put("issues",issues)
     }
 
     private fun measure(q: JSONObject, density: Float): JSONObject {

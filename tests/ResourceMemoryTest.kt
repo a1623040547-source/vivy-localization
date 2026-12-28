@@ -25,7 +25,21 @@ fun main(args: Array<String>) {
             .put("keys",save).put("edited",edited),true) { true }
     }
     fun checkRows(expected:Int) = check(run().getInt("total")==expected)
+    // UI templates never include runtime values. Recreate the owner on every call.
+    fun template(source:String="Saved {count}", candidate:String?=null, edited:Boolean=false,
+            locale:String="fr", project:String="project", key:String="header",
+            pinned:String?=null, live:Boolean=true):JSONObject {
+        val memory=ResourceMemory(root,project,emptyMap())
+        val q=JSONObject().put("key",key).put("locale",locale).put("source",source)
+        val previous=memory.template(q,false){true}
+        if(candidate==null) return previous
+        return memory.template(q.put("candidate",candidate).put("edited",edited)
+            .put("revision",pinned?:previous.getString("revision")),true){live}
+    }
     if(args[1]=="first") {
+        check(template().getString("state")=="missing")
+        check(template(candidate="Enregistrés {count}").getBoolean("saved"))
+        check(template(key="second",candidate="Conservés {count}").getBoolean("saved"))
         checkRows(3)
         files[overlay]=xml("Título","Primeiro")
         check(run(keys).getInt("saved")==3)
@@ -35,6 +49,22 @@ fun main(args: Array<String>) {
     files[overlay]=xml("Título","Primeiro")
     checkRows(0)
     files["src/Build.kt"]="new-build".toByteArray()
+    val previous=template()
+    check(previous.getString("state")=="reused" && previous.getString("candidate")=="Enregistrés {count}")
+    check(template(locale="fr-CA").getString("state")=="missing")
+    check(template(project="other").getString("state")=="missing")
+    check(template(source="Kept {count}").getString("state")=="changed")
+    check(!template(source="Kept {count}").has("candidate"))
+    check(template(key="second").getString("state")=="reused")
+    check(runCatching {template(candidate="Échec")}.isFailure)
+    check(runCatching {template(candidate="Échec {count}",live=false)}.isFailure)
+    check(template().getString("revision")==previous.getString("revision"))
+    template(candidate="Sauvegardés {count}",edited=true)
+    check(template(candidate="Ancien {count}",pinned=previous.getString("revision")).getBoolean("stale"))
+    check(runCatching {template(candidate="Ancien {count}")}.isFailure)
+    check(template(source="Kept {count}").getString("state")=="review")
+    check(template().getString("candidate")=="Sauvegardés {count}")
+    println("PASS templates: cold, second process hit, locale/project isolation, one delta, stale writer, edit protection")
     check(run().getInt("reused")==3)
     check(run(id="other").getInt("review")==3)
     check(run(tag="pt-PT").getInt("total")==3)
